@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Vexel Studio — 本地高精度矢量化工作台</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg"/>
+  <link rel="stylesheet" href="/static/styles.css"/>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <svg class="brand-logo" viewBox="0 0 32 32" aria-hidden="true">
+            <defs>
+              <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#6366f1"/>
+                <stop offset="100%" stop-color="#22d3ee"/>
+              </linearGradient>
+            </defs>
+            <rect width="32" height="32" rx="8" fill="#181c26" stroke="#2c3344"/>
+            <path d="M7.5 9.5 L16 23.5 L24.5 9.5" fill="none" stroke="url(#brandGrad)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="7.5" cy="9.5" r="2" fill="#f43f5e"/>
+            <circle cx="24.5" cy="9.5" r="2" fill="#f43f5e"/>
+            <circle cx="16" cy="23.5" r="2.2" fill="#22d3ee"/>
+          </svg>
+          <span class="brand-name">Vexel Studio</span>
+          <span id="brand-badge" class="brand-badge">v0.4 · M3</span>
+        </div>
+
+        <div class="divider-v"></div>
+
+        <input id="file-input" type="file" accept="image/*" hidden/>
+        <button id="btn-open" class="btn btn-ghost" title="打开本地图片 (也支持拖拽或 Ctrl+V 粘贴)">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 14v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2M10 3v10m0-10L6.5 6.5M10 3l3.5 3.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>打开图片</span>
+        </button>
+
+        <div class="sample-picker">
+          <select id="sample-select" class="select-input" title="选择内置测试示例图">
+            <option value="">加载示例图…</option>
+          </select>
+        </div>
+
+        <span class="paste-hint" title="在页面任意位置按 Ctrl+V 可直接粘贴剪贴板图片">拖拽 / Ctrl+V</span>
+      </div>
+
+      <div class="topbar-center">
+        <div class="segmented" role="tablist" aria-label="对比视图模式">
+          <button class="seg-btn active" data-view="split" title="分屏滑块对比 (快捷键 1)">分屏对比</button>
+          <button class="seg-btn" data-view="side" title="双画布同步对比 (快捷键 2)">并排双屏</button>
+          <button class="seg-btn" data-view="orig" title="仅显示原始位图 (快捷键 3)">仅原图</button>
+          <button class="seg-btn" data-view="vector" title="仅显示矢量 SVG (快捷键 4)">仅矢量</button>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="zoom-group">
+          <button id="btn-zoom-out" class="icon-btn-sm" title="缩小 (-)">−</button>
+          <button id="btn-zoom-readout" class="zoom-readout" title="点击适应画布 (0)">100%</button>
+          <button id="btn-zoom-in" class="icon-btn-sm" title="放大 (+)">+</button>
+          <button id="btn-zoom-fit" class="btn-chip" title="适应窗口 (0)">适应</button>
+          <button id="btn-zoom-100" class="btn-chip" title="1:1 原始像素">1:1</button>
+          <button id="btn-zoom-400" class="btn-chip" title="400% 细节检视">4×</button>
+        </div>
+
+        <div class="divider-v"></div>
+
+        <button id="btn-code" class="btn btn-ghost" title="查看与复制 SVG 源码" disabled>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 6L3 10l4 4M13 6l4 4-4 4M11 4l-2 12" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>代码</span>
+        </button>
+
+        <button id="btn-export" class="btn btn-primary" title="导出完整矢量 SVG 文件" disabled>
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M10 3v9m0 0l-3.5-3.5M10 12l3.5-3.5M4 15v1.5a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V15" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>导出 SVG</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <!-- Left Tool Rail -->
+      <aside class="tool-rail" aria-label="画布检视工具">
+        <button id="tool-pan" class="rail-btn active" title="抓手平移 / 拖拽分割线 (H)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 11V6a2 2 0 0 0-4 0v4m0-4V4a2 2 0 0 0-4 0v6m0-2V5a2 2 0 0 0-4 0v9l-1.3-1.3a2 2 0 0 0-2.8 2.8l4.7 4.9A5 5 0 0 0 10.2 22H15a5 5 0 0 0 5-5v-6a2 2 0 0 0-2-2z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="rail-key">H</span>
+        </button>
+
+        <button id="tool-eyedropper" class="rail-btn" title="吸管补色：点击原图添加漏检颜色 (I)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M19.5 4.5a2.12 2.12 0 0 0-3 0l-2.8 2.8-1.4-1.4-1.4 1.4 1.4 1.4-7.1 7.1a2 2 0 0 0-.5 1L4 20l3.2-.7a2 2 0 0 0 1-.5l7.1-7.1 1.4 1.4 1.4-1.4-1.4-1.4 2.8-2.8a2.12 2.12 0 0 0 0-3z" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="rail-key">I</span>
+        </button>
+
+        <button id="tool-anchors" class="rail-btn" title="显示贝塞尔锚点与控制柄 (A)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 18C4 11 9 6 16 6" stroke-linecap="round"/><line x1="16" y1="6" x2="9" y2="6" stroke="#22d3ee"/><line x1="4" y1="18" x2="4" y2="11" stroke="#22d3ee"/><circle cx="16" cy="6" r="2.4" fill="#f43f5e" stroke="#fff" stroke-width="1.2"/><circle cx="4" cy="18" r="2.4" fill="#f43f5e" stroke="#fff" stroke-width="1.2"/><circle cx="9" cy="6" r="1.6" fill="#22d3ee" stroke="none"/></svg>
+          <span class="rail-key">A</span>
+        </button>
+
+        <button id="tool-wireframe" class="rail-btn" title="轮廓线框透视模式 (O)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 21 8.5 21 15.5 12 21 3 15.5 3 8.5"/><polyline points="3.5 8.8 12 14 20.5 8.8"/><line x1="12" y1="14" x2="12" y2="21"/></svg>
+          <span class="rail-key">O</span>
+        </button>
+
+        <button id="tool-detail" class="rail-btn active" title="切换暗纹提取层显隐 (D)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 16c3-5 6-5 9 0s6 5 9 0M3 10c3-5 6-5 9 0s6 5 9 0" stroke-linecap="round"/></svg>
+          <span class="rail-key">D</span>
+        </button>
+
+        <button id="tool-shadow" class="rail-btn active" title="切换叠层投影显隐：关闭后可透视阴影下方的底纹完整性 (S)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="5"/><circle cx="14" cy="14" r="5" fill="currentColor" fill-opacity="0.28" stroke-dasharray="2.5 2"/></svg>
+          <span class="rail-key">S</span>
+        </button>
+
+        <div class="rail-sep"></div>
+
+        <button id="tool-bg" class="rail-btn" title="切换画布底色：暗格 / 棋盘 / 纯白 / 纯黑 (B)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h8V4h8v8h-8v8H4z" fill="currentColor" fill-opacity="0.22" stroke="none"/></svg>
+          <span class="rail-key">B</span>
+        </button>
+
+        <button id="tool-peek" class="rail-btn" title="按住临时透视原图 (Space / \)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="rail-key">\</span>
+        </button>
+      </aside>
+
+      <!-- Center Viewport Canvas -->
+      <main id="viewport-wrap" class="viewport-wrap bg-dotgrid">
+        <div id="empty-state" class="empty-state">
+          <div class="empty-card">
+            <div class="empty-icon">
+              <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2"><rect x="8" y="8" width="32" height="32" rx="6" stroke-dasharray="4 3"/><path d="M16 30l6-7 5 5 5-6 4 8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="18" r="2.5"/></svg>
+            </div>
+            <h2>拖入图片、粘贴或选择上方示例</h2>
+            <p>支持 PNG / JPG / WebP，完全本地计算与几何拟合，不上传任何数据。</p>
+            <button id="btn-empty-open" class="btn btn-primary">选择图片开始矢量化</button>
+          </div>
+        </div>
+
+        <div id="stage-single" class="stage-pane hidden">
+          <div id="artboard-single" class="artboard">
+            <div class="artboard-surface"></div>
+            <img id="raster-single" class="raster-layer" alt="原始位图" draggable="false"/>
+            <div id="vector-single" class="vector-layer"></div>
+            <svg id="overlay-single" class="overlay-layer hidden" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
+          <div id="split-line" class="split-line hidden">
+            <div class="split-handle" title="左右拖动对比原图与矢量效果">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 6l-4 4 4 4M13 6l4 4-4 4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+          </div>
+          <div id="badge-left" class="corner-badge corner-left hidden">原图 Raster</div>
+          <div id="badge-right" class="corner-badge corner-right hidden">Vexel SVG</div>
+        </div>
+
+        <div id="stage-dual" class="stage-dual hidden">
+          <div id="pane-left" class="stage-pane dual-pane">
+            <div id="artboard-left" class="artboard">
+              <div class="artboard-surface"></div>
+              <img id="raster-dual" class="raster-layer" alt="原始位图" draggable="false"/>
+            </div>
+            <div id="crosshair-left" class="sync-crosshair hidden"></div>
+            <div class="corner-badge corner-left">原图 Raster</div>
+          </div>
+          <div class="dual-divider"></div>
+          <div id="pane-right" class="stage-pane dual-pane">
+            <div id="artboard-right" class="artboard">
+              <div class="artboard-surface"></div>
+              <div id="vector-dual" class="vector-layer"></div>
+              <svg id="overlay-dual" class="overlay-layer hidden" xmlns="http://www.w3.org/2000/svg"></svg>
+            </div>
+            <div id="crosshair-right" class="sync-crosshair hidden"></div>
+            <div class="corner-badge corner-left">Vexel SVG</div>
+          </div>
+        </div>
+
+        <div id="eyedropper-banner" class="eyedropper-banner hidden">
+          <span>💧 吸管补色模式：点击原图任意遗漏颜色位置即可加入调色板并重新生成（按 Esc 退出）</span>
+        </div>
+
+        <div id="status-pill" class="status-pill hidden">
+          <span id="status-dims">— × —</span>
+          <span class="dot">·</span>
+          <span id="status-cursor">X: — Y: —</span>
+          <span class="dot">·</span>
+          <span id="status-zoom">100%</span>
+          <span class="dot hide-sm">·</span>
+          <span class="status-tip hide-sm">滚轮缩放 · 拖拽平移 · 按住 \ 透视原图</span>
+        </div>
+
+        <div id="progress-overlay" class="progress-overlay hidden">
+          <div class="progress-card">
+            <div class="progress-top">
+              <span class="spinner"></span>
+              <span id="progress-label">准备矢量化…</span>
+              <span id="progress-pct" class="progress-pct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="progress-bar" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="drop-overlay" class="drop-overlay hidden">
+          <div class="drop-frame">松开鼠标即可导入并矢量化</div>
+        </div>
+      </main>
+
+      <!-- Right Product-First Inspector -->
+      <aside class="inspector" aria-label="设计控制与调色板">
+        <!-- 1. Presets & Execute -->
+        <section class="panel-section">
+          <div class="section-head">
+            <h3>场景模式</h3>
+            <label class="toggle-inline" title="参数调整后自动重新生成矢量">
+              <input id="chk-auto-run" type="checkbox"/>
+              <span>自动更新</span>
+            </label>
+          </div>
+          <div class="preset-grid">
+            <button class="preset-btn active" data-preset="default" title="兼顾平滑与细节的默认方案">均衡通用</button>
+            <button class="preset-btn" data-preset="logo" title="更少色块、锐利直角与标准圆拟合">Logo 图标</button>
+            <button class="preset-btn" data-preset="illustration" title="保留更多渐变层次、微细节与暗纹">精细插画</button>
+            <button class="preset-btn" data-preset="bw" title="纯黑白 2 色高精度二值矢量，适合线稿/印章/单色Logo">黑白 / 双色</button>
+          </div>
+          <div class="action-row">
+            <button id="btn-run" class="btn btn-primary btn-run" disabled>
+              <span>重新生成矢量</span>
+              <kbd>Ctrl+↵</kbd>
+            </button>
+            <button id="btn-reset" class="btn btn-ghost" title="恢复当前场景默认设置">重置</button>
+          </div>
+        </section>
+
+        <!-- 2. Interactive Palette Editor (Vectorizer.ai Style) -->
+        <section class="panel-section">
+          <div class="section-head">
+            <h3>调色板与颜色合成 <span id="palette-count" class="badge-muted">0 色</span></h3>
+            <button id="btn-reset-colors" class="link-btn hidden" title="撤销全部合并、改色、隐藏与吸管颜色">重置色彩</button>
+          </div>
+
+          <div class="palette-toolbar">
+            <button id="btn-eyedropper" class="btn btn-ghost btn-xs" title="点击原图补充漏检的细节颜色">
+              <span>💧 吸管加色</span>
+            </button>
+            <button id="btn-merge-selected" class="btn btn-ghost btn-xs" disabled title="勾选 2 个及以上色块后合并为一个整体路径">
+              <span>合并选中 (0)</span>
+            </button>
+            <button id="btn-toggle-bw" class="btn btn-ghost btn-xs" title="一键切换纯黑白 (#000 / #fff) 二值矢量化">
+              <span>◐ 纯黑白</span>
+            </button>
+          </div>
+          <p class="helper-text">拖拽色块到另一色上可融合边界 · 点色块改色 · 小眼睛一键抠底</p>
+
+          <div id="palette-list" class="palette-list">
+            <div class="palette-empty">矢量化后可在此合色、改色或隐藏背景</div>
+          </div>
+        </section>
+
+        <!-- 3. Core Product-First Controls -->
+        <section class="panel-section">
+          <div class="section-head"><h3>核心效果调节</h3></div>
+
+          <div class="param-row">
+            <div class="param-label">
+              <span>色彩丰富度</span>
+              <span id="val-richness" class="param-val">均衡</span>
+            </div>
+            <input id="inp-richness" type="range" min="0" max="100" step="1" value="55"/>
+            <div class="range-ends"><span>2色极简</span><span>丰富层次</span></div>
+            <p class="helper-text">往左最低可压缩至 2 色/双色；往右保留更多微细节与阴影。</p>
+          </div>
+
+          <div class="param-row">
+            <div class="param-label">
+              <span>曲线顺滑度</span>
+              <span id="val-smoothness" class="param-val">自然</span>
+            </div>
+            <input id="inp-smoothness" type="range" min="0" max="100" step="1" value="50"/>
+            <div class="range-ends"><span>紧贴像素</span><span>极简顺滑</span></div>
+            <p class="helper-text">往右自动抚平锯齿并减少锚点；往左紧贴原图细小凹凸。</p>
+          </div>
+
+          <div class="param-row">
+            <div class="param-label"><span>边缘重建精度</span></div>
+            <div class="mode-pills four-col">
+              <button class="scale-pill" data-scale="1">1×</button>
+              <button class="scale-pill active" data-scale="2">2×</button>
+              <button class="scale-pill" data-scale="2.5">2.5×</button>
+              <button class="scale-pill" data-scale="3">3×</button>
+            </div>
+            <p class="helper-text">低分辨率或锯齿明显时建议 2× 及以上；开启 AI 超分时建议 2.5× / 3× 拟合极细笔画。</p>
+          </div>
+
+          <div class="param-row">
+            <div class="param-label">
+              <span>本地 AI 增强 (M3)</span>
+              <span id="ai-hw-badge" class="badge-muted">检测中…</span>
+            </div>
+            <div class="mode-pills four-col">
+              <button class="enhance-pill active" data-enhance="classical" title="纯几何双边滤波 + 抗振铃重采样（最快）">关闭</button>
+              <button class="enhance-pill" data-enhance="onnx_denoise" title="inkvec-denoiser 消除 JPEG/WebP 噪斑与振铃，保持原分辨率">AI 去噪</button>
+              <button class="enhance-pill" data-enhance="onnx_sr" title="RealESRGAN 4× 超分放大锐化糊掉的 1px 细线与圆点，同时完整保留底层暗纹">AI 超分</button>
+              <button class="enhance-pill" data-enhance="onnx" title="先 AI 去噪再 4× AI 超分，适合严重压缩模糊的低清图">去噪+超分</button>
+            </div>
+            <p class="helper-text">完全本地离线推理：AI 超分可将糊掉的细线与圆点锐化放大后再拟合，且不破坏青海波暗纹。</p>
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="sw-title">提取低对比暗纹</div>
+              <div class="helper-text">恢复青海波、水印等淡色线条；纯色 Logo 可关闭。</div>
+            </div>
+            <label class="switch">
+              <input id="inp-enable_detail_layer" type="checkbox" checked/>
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="sw-title">智能叠层阴影</div>
+              <div class="helper-text">将投影转为半透明黑色叠层，完整保留阴影下方的底纹与花纹完整性。</div>
+            </div>
+            <label class="switch">
+              <input id="inp-enable_shadow_layer" type="checkbox" checked/>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 4. Output Topology & Grouping (Vectorizer.ai Style) -->
+        <section class="panel-section">
+          <div class="section-head"><h3>导出结构</h3></div>
+
+          <div class="param-row">
+            <div class="param-label"><span>色块叠放方式</span></div>
+            <div class="mode-pills">
+              <button class="mode-pill active" data-mode="layered" title="父级背景托底，消除抗锯齿缝隙，方便设计软件编辑">智能叠层 (防漏缝)</button>
+              <button class="mode-pill" data-mode="planar" title="相邻色块严格共享边界零重叠，适合刻字机/切割工艺">精准镂空 (零重叠)</button>
+            </div>
+            <p class="helper-text">叠层适合 Figma/AI 排版；镂空无任何遮挡重叠，适合激光切割。</p>
+          </div>
+
+          <div class="param-row">
+            <div class="param-label"><span>SVG 图层分组</span></div>
+            <div class="mode-pills">
+              <button class="group-pill active" data-group="layer" title="按渲染前后顺序输出扁平节点">按绘制层级</button>
+              <button class="group-pill" data-group="color" title="将同色路径打包为 <g> 分组，方便一次性选中改色">按颜色分组</button>
+            </div>
+            <p class="helper-text">按颜色分组后，可在设计软件中一键选中同色全部图形。</p>
+          </div>
+
+          <div class="switch-row">
+            <div>
+              <div class="sw-title">防白缝微填补 (Gap Filler)</div>
+              <div class="helper-text">为相邻大色块补极细同色边，防止浏览器渲染出现 0.1px 白缝。</div>
+            </div>
+            <label class="switch">
+              <input id="inp-gap_filler" type="checkbox" checked/>
+              <span class="slider"></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 5. Collapsible Advanced Engineering Parameters & Diagnostics -->
+        <details class="panel-section adv-drawer">
+          <summary class="adv-summary">
+            <span>高级参数 &amp; 质量诊断</span>
+            <span id="metric-time-badge" class="badge-muted">—</span>
+          </summary>
+
+          <div class="adv-body">
+            <div class="metrics-grid">
+              <div class="metric-box"><span class="m-lbl">PSNR 还原度</span><span id="m-psnr" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">SSIM 相似度</span><span id="m-ssim" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">SVG 体积</span><span id="m-size" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">杂边检出</span><span id="m-slivers" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">宏观色块</span><span id="m-macro" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">暗纹笔画</span><span id="m-detail" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">总锚点数</span><span id="m-anchors" class="m-val">—</span></div>
+              <div class="metric-box"><span class="m-lbl">圆 / 椭圆</span><span id="m-prims" class="m-val">—</span></div>
+            </div>
+
+            <div id="timing-bar" class="timing-bar hidden" title="各阶段耗时占比">
+              <span class="tb-seg"></span>
+              <span class="tb-planar"></span>
+              <span class="tb-curves"></span>
+              <span class="tb-detail"></span>
+            </div>
+            <div id="timing-legend" class="timing-legend"></div>
+
+            <div class="adv-divider"></div>
+
+            <div class="param-row">
+              <div class="param-label"><span>OKLab 色彩合并距离 ΔE</span><span id="val-delta_e_macro" class="param-val">0.065</span></div>
+              <input id="inp-delta_e_macro" type="range" min="0.03" max="0.12" step="0.005" value="0.065"/>
+            </div>
+
+            <div class="param-row">
+              <div class="param-label"><span>最大调色板上限</span><span id="val-max_colors" class="param-val">24</span></div>
+              <input id="inp-max_colors" type="range" min="2" max="36" step="1" value="24"/>
+            </div>
+
+            <div class="param-row">
+              <div class="param-label"><span>噪点过滤最小面积 (px)</span><span id="val-min_region_area" class="param-val">14</span></div>
+              <input id="inp-min_region_area" type="range" min="4" max="40" step="1" value="14"/>
+              <p class="helper-text">过滤低于该像素面积的散碎杂点（高对比圆点/花蕊自动豁免）。</p>
+            </div>
+
+            <div class="param-row">
+              <div class="param-label"><span>锐角感知阈值</span><span id="val-corner_angle_deg" class="param-val">44°</span></div>
+              <input id="inp-corner_angle_deg" type="range" min="25" max="70" step="1" value="44"/>
+              <p class="helper-text">越小越容易保留尖角，越大则倾向将转折圆滑连接。</p>
+            </div>
+
+            <div class="param-row">
+              <div class="param-label"><span>贝塞尔曲线容差</span><span id="val-curve_tol" class="param-val">0.85 px</span></div>
+              <input id="inp-curve_tol" type="range" min="0.30" max="1.60" step="0.05" value="0.85"/>
+            </div>
+
+            <div class="param-row">
+              <div class="param-label"><span>直线吸附容差</span><span id="val-line_tol" class="param-val">0.45 px</span></div>
+              <input id="inp-line_tol" type="range" min="0.20" max="0.90" step="0.05" value="0.45"/>
+            </div>
+
+            <div class="param-row">
+              <div class="param-label"><span>接缝微描边宽度</span><span id="val-seam_stroke_width" class="param-val">0.25 px</span></div>
+              <input id="inp-seam_stroke_width" type="range" min="0" max="0.5" step="0.05" value="0.25"/>
+            </div>
+          </div>
+        </details>
+      </aside>
+    </div>
+  </div>
+
+  <!-- SVG Code Viewer Modal -->
+  <div id="code-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="code-modal-title">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h3 id="code-modal-title">SVG 源码预览</h3>
+          <span id="code-meta" class="code-meta">—</span>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-copy-code" class="btn btn-ghost">复制代码</button>
+          <button id="btn-download-modal" class="btn btn-primary">下载 .svg</button>
+          <button id="btn-close-modal" class="icon-btn-sm" title="关闭 (Esc)">✕</button>
+        </div>
+      </div>
+      <pre id="code-pre" class="code-pre"></pre>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
