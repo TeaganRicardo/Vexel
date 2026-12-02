@@ -152,6 +152,15 @@ def _circle_bezier_segments(cx: float, cy: float, rx: float, ry: float, angle_de
     return segs
 
 
+def _ring_polygon_area(ring_pts: np.ndarray) -> float:
+    """Absolute polygon area enclosed by closed ring vertices (no duplicate endpoint)."""
+    if len(ring_pts) < 3:
+        return 0.0
+    x = ring_pts[:, 0]
+    y = ring_pts[:, 1]
+    return 0.5 * abs(float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)))
+
+
 def _try_fit_primitive(
     ring_pts: np.ndarray,
     config: VexelConfig,
@@ -162,6 +171,10 @@ def _try_fit_primitive(
     perim = float(np.sum(np.linalg.norm(np.diff(np.vstack([ring_pts, ring_pts[0]]), axis=0), axis=1)))
     if perim > 260.0 or perim < 4.0:
         return None
+    poly_area = _ring_polygon_area(ring_pts)
+    if poly_area < 2.0:
+        return None
+    min_bins = 8 if len(ring_pts) >= 16 else 4
 
     # 1. Centered Pratt/Kasa circle fit
     mean = ring_pts.mean(axis=0)
@@ -184,10 +197,15 @@ def _try_fit_primitive(
         cy = float(mean[1]) + cy_rel
         radial_err = np.abs(np.linalg.norm(ring_pts - np.array([cx, cy])[None, :], axis=1) - r)
         tol_c = min(config.circle_tol, 0.12 * r)
-        if float(radial_err.max()) <= tol_c and float(radial_err.mean()) <= 0.5 * tol_c:
-            # Verify angular span covers full circle
+        circ_area = np.pi * r * r
+        circ_perim = 2.0 * np.pi * r
+        area_ok = 0.80 <= (poly_area / max(circ_area, 1e-6)) <= 1.20
+        perim_ok = 0.82 <= (perim / max(circ_perim, 1e-6)) <= 1.18
+        if area_ok and perim_ok and float(radial_err.max()) <= tol_c and float(radial_err.mean()) <= 0.5 * tol_c:
+            # Verify full angular coverage (prevents curved arc fragments from snapping into solid discs)
             ang = np.arctan2(ring_pts[:, 1] - cy, ring_pts[:, 0] - cx)
-            if len(np.unique(np.floor((ang + np.pi) / (0.5 * np.pi)))) >= 4:
+            bins = np.floor((ang + np.pi) / (2.0 * np.pi / min_bins)).astype(np.int32)
+            if len(np.unique(bins % min_bins)) >= min_bins:
                 return PrimitiveCircle(cx, cy, r), _circle_bezier_segments(cx, cy, r, r, 0.0)
 
     # 2. Rotated ellipse fit for buds/petals with aspect ratio 1.15..3.5
@@ -199,11 +217,23 @@ def _try_fit_primitive(
         rx = 0.5 * float(w_e)
         ry = 0.5 * float(h_e)
         if min(rx, ry) >= 1.2 and max(rx, ry) / min(rx, ry) <= 3.5:
+            ell_area = np.pi * rx * ry
+            ell_perim = np.pi * (3.0 * (rx + ry) - np.sqrt(max((3.0 * rx + ry) * (rx + 3.0 * ry), 1e-6)))
+            area_ok = 0.80 <= (poly_area / max(ell_area, 1e-6)) <= 1.20
+            perim_ok = 0.82 <= (perim / max(ell_perim, 1e-6)) <= 1.18
+            if not (area_ok and perim_ok):
+                return None
+
             rad = np.deg2rad(angle_deg)
             ca, sa = float(np.cos(rad)), float(np.sin(rad))
             rel = ring_pts - np.array([ecx, ecy])[None, :]
             xr = rel[:, 0] * ca + rel[:, 1] * sa
             yr = -rel[:, 0] * sa + rel[:, 1] * ca
+            ang_e = np.arctan2(yr / ry, xr / rx)
+            bins_e = np.floor((ang_e + np.pi) / (2.0 * np.pi / min_bins)).astype(np.int32)
+            if len(np.unique(bins_e % min_bins)) < min_bins:
+                return None
+
             d_norm = np.sqrt((xr / rx) ** 2 + (yr / ry) ** 2)
             # First-order normal distance approximation
             grad_norm = np.sqrt((xr / (rx * rx)) ** 2 + (yr / (ry * ry)) ** 2)

@@ -272,6 +272,42 @@ class TestVexelCore(unittest.TestCase):
         self.assertEqual(args_dm.command, "download-models")
         self.assertEqual(str(args_dm.dir), "custom_models")
 
+    def test_arc_crescent_never_snaps_to_solid_ellipse(self) -> None:
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">'
+            '<rect width="120" height="120" fill="#d2302e"/>'
+            '<path d="M36 60 A18 18 0 0 1 68 46" fill="none" stroke="#f05044" stroke-width="2.2" stroke-linecap="round"/>'
+            "</svg>"
+        )
+        rgb = rasterize_svg(svg, 120, 120, scale=1.0)
+        res = vectorize_image(
+            rgb,
+            VexelConfig(delta_e_macro=0.05, enable_detail_layer=False, enable_shadow_layer=False),
+        )
+        self.assertEqual(res.stats.circle_count, 0)
+        self.assertEqual(res.stats.ellipse_count, 0)
+        rendered = rasterize_svg(res.svg, 120, 120, scale=1.0)
+        in_fg = int(np.sum(rgb[:, :, 1] > 65))
+        out_fg = int(np.sum(rendered[:, :, 1] > 65))
+        self.assertLessEqual(out_fg, int(in_fg * 1.45) + 10)
+
+    def test_thin_closed_ring_preserves_hollow_interior(self) -> None:
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140">'
+            '<rect width="140" height="140" fill="#faf5ee"/>'
+            '<circle cx="70" cy="70" r="36" fill="none" stroke="#1e293b" stroke-width="2.8"/>'
+            "</svg>"
+        )
+        rgb = rasterize_svg(svg, 140, 140, scale=1.0)
+        res = vectorize_image(
+            rgb,
+            VexelConfig(output_mode="layered", enable_detail_layer=False, enable_shadow_layer=False),
+        )
+        rendered = rasterize_svg(res.svg, 140, 140, scale=1.0)
+        # Center of hollow interior must remain light (#faf5ee), never painted dark
+        self.assertGreater(int(rendered[70, 70, 0]), 230)
+        self.assertGreater(int(rendered[70, 70, 2]), 220)
+
 
 if __name__ == "__main__":
     unittest.main()

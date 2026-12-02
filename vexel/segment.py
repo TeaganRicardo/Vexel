@@ -375,6 +375,7 @@ def _deblend_boundary_slivers(
     # Precompute bounding boxes to localize pixel projection cleanly
     slices = ndimage.find_objects(comp_map + 1)
     out_labels = comp_pal[comp_map].copy()
+    palette_ok = srgb_to_oklab(palette_rgb / 255.0)
     scale2 = upscale * upscale
     total_area_1x = float(comp_map.size) / scale2
     major_thresh_1x = max(2000.0, 0.04 * total_area_1x)
@@ -385,7 +386,16 @@ def _deblend_boundary_slivers(
 
     for c in range(n_comp):
         area_1x = areas[c] / scale2
-        if area_1x >= 150.0 or max_dt[c] > 2.2 * upscale or tot_border[c] == 0 or not nbrs[c]:
+        if max_dt[c] > 2.2 * upscale or tot_border[c] == 0 or not nbrs[c]:
+            continue
+        perim_c = max(float(tot_border[c]), 1.0)
+        compactness_c = 4.0 * np.pi * float(areas[c]) / (perim_c * perim_c)
+        is_thin_seam_ribbon = (
+            max_dt[c] <= 1.35 * upscale
+            and area_1x < 0.015 * total_area_1x
+            and compactness_c < 0.08
+        )
+        if area_1x >= 150.0 and not is_thin_seam_ribbon:
             continue
 
         # Multi-band AA/ringing seam-corridor check: catches multi-color transition rainbows
@@ -499,7 +509,8 @@ def _deblend_boundary_slivers(
 
         ca = palette_rgb[pa]
         cb = palette_rgb[pb]
-        cc_col = palette_rgb[comp_pal[c]]
+        my_pal = int(comp_pal[c])
+        cc_col = palette_rgb[my_pal]
         v = ca - cb
         v2 = float(np.dot(v, v))
         if v2 < 1e-6:
@@ -507,8 +518,9 @@ def _deblend_boundary_slivers(
         t = float(np.dot(cc_col - cb, v) / v2)
         proj = cb + np.clip(t, 0.0, 1.0) * v
         d_perp = float(np.linalg.norm(cc_col - proj))
+        d_line_perp = float(np.linalg.norm(cc_col - (cb + t * v)))
 
-        is_blend = (-0.08 <= t <= 1.08) and (d_perp < 28.0)
+        is_blend = area_1x < 150.0 and (-0.08 <= t <= 1.08) and (d_perp < 28.0)
         area_b_1x = areas[b] / scale2
         is_major_ringing = (
             area_a_1x >= major_thresh_1x
@@ -516,8 +528,21 @@ def _deblend_boundary_slivers(
             and max_dt[c] <= 1.65 * upscale
             and area_1x < 95.0
         )
+        min_de_parent = min(
+            float(np.linalg.norm(palette_ok[my_pal] - palette_ok[pa])),
+            float(np.linalg.norm(palette_ok[my_pal] - palette_ok[pb])),
+        )
+        is_sr_overshoot_ribbon = (
+            area_a_1x >= major_thresh_1x
+            and area_b_1x >= major_thresh_1x
+            and (w_a + w_b) >= 0.85 * tot_border[c]
+            and max_dt[c] <= 1.35 * upscale
+            and (-0.22 <= t <= 1.22)
+            and (d_line_perp < 28.0)
+            and (min_de_parent <= 0.14)
+        )
 
-        if not (is_blend or is_major_ringing):
+        if not (is_blend or is_major_ringing or is_sr_overshoot_ribbon):
             continue
 
         sl = slices[c]

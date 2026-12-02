@@ -312,7 +312,11 @@ def _compute_containment_tree(
                 nbr_len[other] = nbr_len.get(other, 0.0) + seg_len
         if len(nbr_len) == 1:
             only_nbr = next(iter(nbr_len))
-            if regions[only_nbr].area_1x > reg.area_1x:
+            # By the Jordan Curve Theorem, any non-border outer ring strictly encloses this region,
+            # even when a thin hollow ring's area is smaller than its enclosed interior.
+            if only_nbr != reg.region_id and (
+                not regions[only_nbr].is_border_region or regions[only_nbr].area_1x > reg.area_1x
+            ):
                 reg.parent_region = only_nbr
         elif nbr_len:
             # Also check if a single larger region owns a hole that wraps C via majority perimeter
@@ -324,11 +328,11 @@ def _compute_containment_tree(
     for reg in regions:
         d = 0
         cur = reg.parent_region
-        seen = 0
-        while cur is not None and seen < 32:
+        visited = {reg.region_id}
+        while cur is not None and cur not in visited and len(visited) < 64:
+            visited.add(cur)
             d += 1
             cur = regions[cur].parent_region
-            seen += 1
         reg.depth = d
 
     # Draw order: border/largest regions first, then shallower depth, then larger area

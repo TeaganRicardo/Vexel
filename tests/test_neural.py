@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 from benchmarks.evaluate import compute_psnr, rasterize_svg
-from benchmarks.synthetic import degrade_image
+from benchmarks.synthetic import _svg_wave_panel, degrade_image
 from vexel import VexelConfig, vectorize_image
 from vexel.neural import get_neural_status, run_neural_denoise, run_neural_sr_x4
 
@@ -64,6 +64,22 @@ class TestVexelNeural(unittest.TestCase):
         self.assertEqual(res.stats.sliver_count, 0)
         rendered = rasterize_svg(res.svg, 160, 120, scale=1.0)
         self.assertGreaterEqual(compute_psnr(gt, rendered), 31.0)
+
+    def test_wave_panel_onnx_sr_no_spurious_circle_or_seam_sliver(self) -> None:
+        gt = rasterize_svg(_svg_wave_panel(), 512, 288, scale=1.0)
+        noisy = degrade_image(gt, "jpeg75")
+        res = vectorize_image(noisy, VexelConfig(denoise_mode="onnx_sr", upscale=3.0))
+        self.assertEqual(res.stats.circle_count, 0)
+        self.assertEqual(res.stats.ellipse_count, 0)
+        self.assertLessEqual(res.stats.macro_paths, 4)
+        self.assertLessEqual(res.stats.sliver_count, 1)
+        # Ensure no S-curve overshoot dark-red sliver or giant >35 px^2 nested blob exists
+        nested = [r for r in res.graph.regions if r.depth > 0]
+        self.assertTrue(all(r.area_1x < 35.0 for r in nested))
+        dark_overshoots = [r for r in res.graph.regions if r.area_1x < 1000.0 and int(r.color[0]) < 195]
+        self.assertEqual(dark_overshoots, [])
+        rendered = rasterize_svg(res.svg, 512, 288, scale=1.0)
+        self.assertGreaterEqual(compute_psnr(gt, rendered), 34.0)
 
 
 if __name__ == "__main__":
